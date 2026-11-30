@@ -19,9 +19,11 @@ class AttendanceController extends Controller {
  }
  public function logout(Request $request) { Auth::logout(); $request->session()->invalidate(); $request->session()->regenerateToken(); return response()->json(['ok'=>true]); }
  public function state(Request $request) {
+  \App\Services\EmployeeUsage::recordCurrent();
+  \App\Services\BillingSync::tryOnVisit();
   $user=$request->user(); $admin=$user->role === 'admin';
   $records=AttendanceRecord::with('user:id,name,position')->when(!$admin, fn($q)=>$q->where('user_id',$user->id))->latest('started_at')->limit(100)->get();
-  return response()->json(['allowEmployeeDeactivation'=>$admin && (bool) DB::table('company_settings')->where('id',1)->value('allow_employee_deactivation'), 'allowAttendanceGeneration'=>(bool) DB::table('company_settings')->where('id',1)->value('allow_attendance_generation'), 'allowAttendanceCorrection'=>$admin && (bool) DB::table('company_settings')->where('id',1)->value('allow_attendance_correction'), 'requireGeolocation'=>(bool) DB::table('company_settings')->where('id',1)->value('require_geolocation'), 'hasUserSignature'=>!empty($user->signature_data), 'user'=>$user->only('id','name','email','role','position','daily_hours'), 'records'=>$records, 'employees'=>$admin ? User::orderBy('name')->get(['id','name','email','role','position','daily_hours','identity_number','social_security_number','phone','is_active']) : [], 'activeRecord'=>AttendanceRecord::where('user_id',$user->id)->whereNull('ended_at')->first(), 'todayRecords'=>AttendanceRecord::where('user_id',$user->id)->where('started_at','<',now()->startOfDay()->addDay())->where(fn($q)=>$q->whereNull('ended_at')->orWhere('ended_at','>',now()->startOfDay()))->get(['id','started_at','ended_at'])]);
+  return response()->json(['billingCentralEnabled'=>$admin && (bool) config('billing.central_enabled'), 'billingEnabled'=>$admin && (bool) config('billing.client_enabled'), 'allowEmployeeDeactivation'=>$admin && (bool) DB::table('company_settings')->where('id',1)->value('allow_employee_deactivation'), 'allowAttendanceGeneration'=>(bool) DB::table('company_settings')->where('id',1)->value('allow_attendance_generation'), 'allowAttendanceCorrection'=>$admin && (bool) DB::table('company_settings')->where('id',1)->value('allow_attendance_correction'), 'requireGeolocation'=>(bool) DB::table('company_settings')->where('id',1)->value('require_geolocation'), 'hasUserSignature'=>!empty($user->signature_data), 'user'=>$user->only('id','name','email','role','position','daily_hours'), 'records'=>$records, 'employees'=>$admin ? User::orderBy('name')->get(['id','name','email','role','position','daily_hours','identity_number','social_security_number','phone','is_active']) : [], 'activeRecord'=>AttendanceRecord::where('user_id',$user->id)->whereNull('ended_at')->first(), 'todayRecords'=>AttendanceRecord::where('user_id',$user->id)->where('started_at','<',now()->startOfDay()->addDay())->where(fn($q)=>$q->whereNull('ended_at')->orWhere('ended_at','>',now()->startOfDay()))->get(['id','started_at','ended_at'])]);
  }
  public function clock(Request $request) {
   $required=(bool) DB::table('company_settings')->where('id',1)->value('require_geolocation');
@@ -42,7 +44,7 @@ class AttendanceController extends Controller {
   abort_unless(DB::table('company_settings')->where('id',1)->value('allow_employee_deactivation'), 403);
   abort_unless($employee->role === 'employee', 422, 'Solo se puede cambiar el estado de empleados.');
   $data=$request->validate(['is_active'=>'required|boolean']);
-  $employee->forceFill(['is_active'=>$data['is_active']])->save();
+  DB::transaction(function () use ($employee, $data) { \App\Services\EmployeeUsage::recordContinuous($employee); $employee->forceFill(['is_active'=>$data['is_active']])->save(); \App\Services\EmployeeUsage::record($employee); });
   return response()->json(['ok'=>true]);
  }
  public function saveEmployee(Request $request, ?User $employee = null) {
@@ -50,7 +52,7 @@ class AttendanceController extends Controller {
   if ($employee && $employee->id === $request->user()->id && ($data['role'] !== 'admin')) return response()->json(['message'=>'No puedes quitarte el acceso de administrador.'],422);
   if ($employee && !$employee->is_active && $data['role'] === 'admin') return response()->json(['message'=>'Activa la cuenta antes de asignarle el rol de administrador.'],422);
   if (empty($data['password'])) unset($data['password']); else $data['password']=Hash::make($data['password']);
-  if ($employee) $employee->forceFill($data)->save(); else { $employee=new User; $employee->forceFill($data)->save(); }
+  DB::transaction(function () use (&$employee, $data) { if ($employee) \App\Services\EmployeeUsage::recordContinuous($employee); else $employee=new User; $employee->forceFill($data)->save(); $employee->refresh(); \App\Services\EmployeeUsage::record($employee); });
   return response()->json(['ok'=>true]);
  }
  public function export(Request $request) {

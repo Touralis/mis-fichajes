@@ -4,9 +4,14 @@ use App\Http\Controllers\LaborRecordController;
 use App\Http\Controllers\CompanySettingsController;
 use Illuminate\Support\Facades\Route;
 Route::view('/', 'app');
-Route::view('/{section}', 'app')->whereIn('section', ['historial', 'registro-laboral', 'equipo', 'ajustes', 'perfil', 'observaciones']);
+Route::view('/{section}', 'app')->whereIn('section', ['historial', 'registro-laboral', 'equipo', 'ajustes', 'perfil', 'observaciones', 'facturacion']);
+Route::post('/billing-sync', [\App\Http\Controllers\BillingController::class, 'sync'])->middleware('throttle:120,1');
 Route::post('/login', [AttendanceController::class, 'login'])->middleware('throttle:10,1');
 Route::middleware(['auth', \App\Http\Middleware\EnsureUserIsActive::class])->group(function () {
+ Route::get('/superadmin', [\App\Http\Controllers\BillingController::class, 'page']);
+ Route::get('/superadmin/clients', [\App\Http\Controllers\BillingController::class, 'clients']);
+ Route::post('/superadmin/clients', [\App\Http\Controllers\BillingController::class, 'saveClient']);
+ Route::put('/superadmin/clients/{id}', [\App\Http\Controllers\BillingController::class, 'saveClient']);
  Route::post('/logout', [AttendanceController::class, 'logout']);
  Route::get('/api/company-settings', [CompanySettingsController::class, 'show']);
  Route::post('/api/company-settings', [CompanySettingsController::class, 'save']);
@@ -17,6 +22,7 @@ Route::middleware(['auth', \App\Http\Middleware\EnsureUserIsActive::class])->gro
  Route::get('/api/observations', [\App\Http\Controllers\DayObservationController::class, 'index']);
  Route::post('/api/observations', [\App\Http\Controllers\DayObservationController::class, 'store']);
  Route::delete('/api/observations/{id}', [\App\Http\Controllers\DayObservationController::class, 'destroy']);
+ Route::get('/api/billing', [\App\Http\Controllers\BillingController::class, 'local']);
  Route::get('/api/state', [AttendanceController::class, 'state']);
  Route::post('/api/clock', [AttendanceController::class, 'clock']);
  Route::put('/api/employees/{employee}/activation', [AttendanceController::class, 'setEmployeeActivation']);

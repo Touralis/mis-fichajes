@@ -27,6 +27,7 @@ if [[ -z "$CONFIG_PATH" ]]; then
     read -r -p 'Archivo de configuración (Enter para introducir los datos manualmente): ' CONFIG_PATH
 fi
 ICON_PATH='' PRIMARY_COLOR='' ACCENT_COLOR='' CONFIG_EXCLUDE='' APP_KEY=''
+BILLING_CENTRAL_ENABLED=false BILLING_CLIENT_ENABLED=false BILLING_MAREL_TOKEN_HASH='' BILLING_CENTRAL_URL='' BILLING_CLIENT_TOKEN=''
 if [[ -n "$CONFIG_PATH" ]]; then
     [[ -f "$CONFIG_PATH" && -r "$CONFIG_PATH" ]] || {
         echo 'No se puede leer el archivo de configuración.' >&2
@@ -46,7 +47,7 @@ if [[ -n "$CONFIG_PATH" ]]; then
         key=${line%%=*}
         value=${line#*=}
         case "$key" in
-        DEPLOY_URL | MOBILE_APP_ID | DEPLOY_DB_HOST | DEPLOY_DB_PORT | DEPLOY_DB_DATABASE | DEPLOY_DB_USERNAME | DEPLOY_DB_PASSWORD | APP_KEY | ICON_PATH | PRIMARY_COLOR | ACCENT_COLOR) ;;
+        DEPLOY_URL | MOBILE_APP_ID | DEPLOY_DB_HOST | DEPLOY_DB_PORT | DEPLOY_DB_DATABASE | DEPLOY_DB_USERNAME | DEPLOY_DB_PASSWORD | APP_KEY | ICON_PATH | PRIMARY_COLOR | ACCENT_COLOR | BILLING_CENTRAL_ENABLED | BILLING_CLIENT_ENABLED | BILLING_MAREL_TOKEN_HASH | BILLING_CENTRAL_URL | BILLING_CLIENT_TOKEN) ;;
         *)
             printf 'Clave de configuración desconocida: %s\n' "$key" >&2
             exit 1
@@ -130,6 +131,19 @@ fi
 if [[ -n "$APP_KEY" ]]; then
     APP_KEY_CHECK="$APP_KEY" php -r '$key = getenv("APP_KEY_CHECK"); if (!str_starts_with($key, "base64:") || strlen((string) base64_decode(substr($key, 7), true)) !== 32) { fwrite(STDERR, "APP_KEY debe ser una clave Laravel base64 de 32 bytes válida.\n"); exit(1); }'
 fi
+for flag in BILLING_CENTRAL_ENABLED BILLING_CLIENT_ENABLED; do
+    [[ "${!flag}" == true || "${!flag}" == false ]] || {
+        printf '%s debe ser true o false.\n' "$flag" >&2
+        exit 1
+    }
+done
+if [[ "$BILLING_CLIENT_ENABLED" == true ]]; then
+    [[ "$BILLING_CENTRAL_URL" =~ ^https://[^[:space:]/]+(/[^[:space:]]*)?$ && "$BILLING_CLIENT_TOKEN" =~ ^[A-Za-z0-9]{64}$ ]] || {
+        echo 'Configura BILLING_CENTRAL_URL con HTTPS y BILLING_CLIENT_TOKEN con el token de 64 caracteres del panel central.' >&2
+        exit 1
+    }
+fi
+export BILLING_CENTRAL_ENABLED BILLING_CLIENT_ENABLED BILLING_MAREL_TOKEN_HASH BILLING_CENTRAL_URL BILLING_CLIENT_TOKEN
 export APP_KEY DEPLOY_URL DEPLOY_DB_HOST DEPLOY_DB_PORT DEPLOY_DB_DATABASE DEPLOY_DB_USERNAME DEPLOY_DB_PASSWORD
 if [[ -n "$ICON_PATH" ]]; then
     php -r 'if (!extension_loaded("gd")) { fwrite(STDERR, "Para generar los iconos de la app móvil es necesaria la extensión GD de PHP.\n"); exit(1); }'
@@ -191,6 +205,8 @@ $values = [
     'APP_ENV' => 'production', 'APP_DEBUG' => 'false',
     'APP_KEY' => getenv('APP_KEY') ?: 'base64:'.base64_encode(random_bytes(32)), 'APP_URL' => getenv('DEPLOY_URL'),
     'LOG_LEVEL' => 'warning', 'DB_CONNECTION' => 'mysql',
+    'BILLING_CENTRAL_ENABLED' => getenv('BILLING_CENTRAL_ENABLED'), 'BILLING_CLIENT_ENABLED' => getenv('BILLING_CLIENT_ENABLED'),
+    'BILLING_MAREL_TOKEN_HASH' => getenv('BILLING_MAREL_TOKEN_HASH'), 'BILLING_CENTRAL_URL' => getenv('BILLING_CENTRAL_URL'), 'BILLING_CLIENT_TOKEN' => getenv('BILLING_CLIENT_TOKEN'),
     'DB_HOST' => getenv('DEPLOY_DB_HOST'), 'DB_PORT' => getenv('DEPLOY_DB_PORT'),
     'DB_DATABASE' => getenv('DEPLOY_DB_DATABASE'), 'DB_USERNAME' => getenv('DEPLOY_DB_USERNAME'),
     'DB_PASSWORD' => getenv('DEPLOY_DB_PASSWORD'),
@@ -202,13 +218,21 @@ foreach ($values as $key => $value) {
     else $env .= "\n".$line."\n";
 }
 if (file_put_contents($stage.'/.env', $env) === false) throw new RuntimeException('No se pudo crear el archivo .env.');
+$billing = [
+    'central_enabled' => getenv('BILLING_CENTRAL_ENABLED') === 'true',
+    'client_enabled' => getenv('BILLING_CLIENT_ENABLED') === 'true',
+    'marel_token_hash' => getenv('BILLING_MAREL_TOKEN_HASH'),
+    'central_url' => getenv('BILLING_CENTRAL_URL'),
+    'client_token' => getenv('BILLING_CLIENT_TOKEN'),
+];
+if (file_put_contents($stage.'/bootstrap/billing-deploy.php', "<?php\nreturn ".var_export($billing, true).";\n") === false) throw new RuntimeException('No se pudo crear la configuración de facturación.');
 PHP
 unset DEPLOY_DB_PASSWORD APP_KEY
 
 # Apache debe poder atravesar los directorios y leer los archivos públicos.
 # La clave y las credenciales permanecen accesibles solo para el propietario.
 chmod -R a+rX "$STAGE"
-chmod 600 "$STAGE/.env"
+chmod 600 "$STAGE/.env" "$STAGE/bootstrap/billing-deploy.php"
 chmod -R ug+rwX "$STAGE/storage" "$STAGE/bootstrap/cache"
 
 OUTPUT="$PROJECT_DIR/misfichajes-$(date +%Y%m%d-%H%M%S)-$$.zip"

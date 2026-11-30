@@ -23,6 +23,7 @@ CREATE TABLE `users` (
   `position` varchar(255) DEFAULT NULL,
   `daily_hours` decimal(4,2) NOT NULL DEFAULT 8.00,
   `active` tinyint(1) NOT NULL DEFAULT 1,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
   `signature_path` varchar(255) DEFAULT NULL,
   `signature_data` longtext DEFAULT NULL,
   `identity_number` varchar(50) DEFAULT NULL,
@@ -172,6 +173,72 @@ CREATE TABLE `company_settings` (
   `allow_attendance_generation` tinyint(1) NOT NULL DEFAULT 0,
   `require_geolocation` tinyint(1) NOT NULL DEFAULT 0,
   `allow_attendance_correction` tinyint(1) NOT NULL DEFAULT 0,
+  `allow_employee_deactivation` tinyint(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `monthly_employee_usage` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `month` varchar(7) NOT NULL,
+  `user_id` bigint(20) unsigned NOT NULL,
+  `first_active_at` timestamp NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `monthly_employee_usage_month_user_id_unique` (`month`,`user_id`),
+  KEY `monthly_employee_usage_user_id_foreign` (`user_id`),
+  CONSTRAINT `monthly_employee_usage_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `billing_clients` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) NOT NULL,
+  `source` varchar(255) DEFAULT NULL,
+  `token_hash` varchar(64) NOT NULL,
+  `included_employees` int(10) unsigned NOT NULL DEFAULT 0,
+  `base_cents` int(10) unsigned NOT NULL DEFAULT 0,
+  `extra_cents` int(10) unsigned NOT NULL DEFAULT 0,
+  `last_sync_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `billing_clients_token_hash_unique` (`token_hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `billing_client_months` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `client_id` bigint(20) unsigned NOT NULL,
+  `month` varchar(7) NOT NULL,
+  `employees` int(10) unsigned NOT NULL,
+  `included_employees` int(10) unsigned NOT NULL,
+  `base_cents` int(10) unsigned NOT NULL,
+  `extra_cents` int(10) unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `billing_client_months_client_id_month_unique` (`client_id`,`month`),
+  CONSTRAINT `billing_client_months_client_id_foreign` FOREIGN KEY (`client_id`) REFERENCES `billing_clients` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `billing_local_months` (
+  `month` varchar(7) NOT NULL,
+  `included_employees` int(10) unsigned NOT NULL,
+  `base_cents` int(10) unsigned NOT NULL,
+  `extra_cents` int(10) unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`month`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `billing_local_plan` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `included_employees` int(10) unsigned NOT NULL DEFAULT 0,
+  `base_cents` int(10) unsigned NOT NULL DEFAULT 0,
+  `extra_cents` int(10) unsigned NOT NULL DEFAULT 0,
+  `synced_at` timestamp NULL DEFAULT NULL,
+  `last_attempt_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -199,3 +266,7 @@ INSERT INTO `users` (`name`, `email`, `password`, `role`, `active`, `created_at`
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_11_26_000001_convert_attendance_ids_to_uuid', 1);
 
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_11_26_000002_store_signatures_in_database', 1);
+
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_11_30_000000_add_employee_activation', 1);
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_11_30_000001_create_monthly_employee_usage', 1);
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_11_30_000002_create_billing_tables', 1);
