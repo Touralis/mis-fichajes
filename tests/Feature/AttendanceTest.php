@@ -103,6 +103,16 @@ class AttendanceTest extends TestCase {
   $this->actingAs($ana)->deleteJson('/api/observations/'.$id)->assertForbidden();
   $this->actingAs($admin)->deleteJson('/api/observations/'.$id)->assertOk();
  }
+ public function test_observation_ranges_and_filters(): void {
+  $admin=User::factory()->create(['role'=>'admin']); $ana=User::factory()->create(); $luis=User::factory()->create();
+  $this->actingAs($admin)->postJson('/api/observations',['date'=>'2026-11-02','end_date'=>'2026-11-04','user_id'=>$ana->id,'reason'=>'Vacaciones'])->assertOk();
+  $this->postJson('/api/observations',['date'=>'2026-11-05','reason'=>'Baja médica','user_id'=>$luis->id])->assertOk();
+  $this->postJson('/api/observations',['date'=>'2026-11-05','end_date'=>'2026-11-04','reason'=>'Vacaciones'])->assertUnprocessable();
+  $this->postJson('/api/observations',['date'=>'2026-11-05','end_date'=>'2026-11-06','reason'=>'Festivo'])->assertUnprocessable();
+  $this->assertDatabaseCount('day_observations',4);
+  $this->getJson('/api/observations?reason=Vacaciones&user_id='.$ana->id)->assertOk()->assertJsonCount(3)->assertJsonFragment(['date'=>'2026-11-04']);
+  $this->getJson('/api/observations?reason=Vacaciones&user_id='.$luis->id)->assertOk()->assertJsonCount(0);
+ }
  public function test_observations_take_precedence_over_records_in_pdf_and_totals(): void {
   $admin=User::factory()->create(['role'=>'admin']); $ana=User::factory()->create(); $luis=User::factory()->create();
   AttendanceRecord::create(['user_id'=>$ana->id,'started_at'=>'2026-11-02 09:03:00','ended_at'=>'2026-11-02 14:03:00']);
