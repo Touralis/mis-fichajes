@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Route;
 Route::view('/', 'app');
 Route::view('/{section}', 'app')->whereIn('section', ['historial', 'registro-laboral', 'equipo', 'ajustes', 'perfil', 'observaciones']);
 Route::post('/login', [AttendanceController::class, 'login'])->middleware('throttle:10,1');
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', \App\Http\Middleware\EnsureUserIsActive::class])->group(function () {
  Route::post('/logout', [AttendanceController::class, 'logout']);
  Route::get('/api/company-settings', [CompanySettingsController::class, 'show']);
  Route::post('/api/company-settings', [CompanySettingsController::class, 'save']);
@@ -19,6 +19,7 @@ Route::middleware('auth')->group(function () {
  Route::delete('/api/observations/{id}', [\App\Http\Controllers\DayObservationController::class, 'destroy']);
  Route::get('/api/state', [AttendanceController::class, 'state']);
  Route::post('/api/clock', [AttendanceController::class, 'clock']);
+ Route::put('/api/employees/{employee}/activation', [AttendanceController::class, 'setEmployeeActivation']);
  Route::post('/api/employees', [AttendanceController::class, 'saveEmployee']);
  Route::put('/api/employees/{employee}', [AttendanceController::class, 'saveEmployee']);
  Route::post('/api/records/generate/preview', [\App\Http\Controllers\AttendanceGenerationController::class, 'preview']);
