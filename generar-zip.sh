@@ -156,7 +156,7 @@ mkdir -p "$STAGE"
 tar -cf - \
     --exclude='./.git' --exclude='./.agents' --exclude='./.codex' --exclude='./.aws' \
     --exclude='./mobile-app' --exclude='./stubs' --exclude='./src' --exclude='./generar-zip.sh' --exclude='./generar_zip.sh' --exclude='./install.txt' --exclude='./misfichajes-base.sql' --exclude='./admin-*.sql' \
-    --exclude='./colores*.txt' --exclude='./ACTUALIZAR-PRODUCCION.txt' --exclude='./ACTUALIZAR_PRODUCCION.txt' --exclude='./migracion-*.sql' \
+    --exclude='./colores*.txt' --exclude='./FACTURACION.md' --exclude='./generar-admin.sh' --exclude='./logo_*.png' --exclude='./ACTUALIZAR-PRODUCCION.txt' --exclude='./ACTUALIZAR_PRODUCCION.txt' --exclude='./migracion-*.sql' \
     --exclude='./*.conf' --exclude="${CONFIG_EXCLUDE:-./.no-config-to-exclude}" --exclude='./.env' --exclude='./.env.*' --exclude='./auth.json' --exclude='./.phpunit.result.cache' \
     --exclude='./public/hot' --exclude='./public/storage' --exclude='./bootstrap/cache/*.php' \
     --exclude='./storage' --exclude='./database/*.sqlite' --exclude='./database/*.sqlite-*' \
