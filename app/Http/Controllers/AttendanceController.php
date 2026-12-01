@@ -19,7 +19,6 @@ class AttendanceController extends Controller {
  }
  public function logout(Request $request) { Auth::logout(); $request->session()->invalidate(); $request->session()->regenerateToken(); return response()->json(['ok'=>true]); }
  public function state(Request $request) {
-  \App\Services\EmployeeUsage::recordCurrent();
   \App\Services\BillingSync::tryOnVisit();
   $user=$request->user(); $admin=$user->role === 'admin';
   $records=AttendanceRecord::with('user:id,name,position')->when(!$admin, fn($q)=>$q->where('user_id',$user->id))->latest('started_at')->limit(100)->get();
@@ -46,7 +45,7 @@ class AttendanceController extends Controller {
   abort_unless(DB::table('company_settings')->where('id',1)->value('allow_employee_deactivation'), 403);
   abort_unless($employee->role === 'employee', 422, 'Solo se puede cambiar el estado de empleados.');
   $data=$request->validate(['is_active'=>'required|boolean']);
-  DB::transaction(function () use ($employee, $data) { \App\Services\EmployeeUsage::recordContinuous($employee); $employee->forceFill(['is_active'=>$data['is_active']])->save(); \App\Services\EmployeeUsage::record($employee); });
+  DB::transaction(function () use ($employee, $data) { $employee->forceFill(['is_active'=>$data['is_active']])->save(); });
   return response()->json(['ok'=>true]);
  }
  public function saveEmployee(Request $request, ?User $employee = null) {
@@ -54,7 +53,7 @@ class AttendanceController extends Controller {
   if ($employee && $employee->id === $request->user()->id && ($data['role'] !== 'admin')) return response()->json(['message'=>'No puedes quitarte el acceso de administrador.'],422);
   if ($employee && !$employee->is_active && $data['role'] === 'admin') return response()->json(['message'=>'Activa la cuenta antes de asignarle el rol de administrador.'],422);
   if (empty($data['password'])) unset($data['password']); else $data['password']=Hash::make($data['password']);
-  DB::transaction(function () use (&$employee, $data) { if ($employee) \App\Services\EmployeeUsage::recordContinuous($employee); else $employee=new User; $employee->forceFill($data)->save(); $employee->refresh(); \App\Services\EmployeeUsage::record($employee); });
+  DB::transaction(function () use (&$employee, $data) { if (!$employee) $employee=new User; $employee->forceFill($data)->save(); $employee->refresh(); });
   return response()->json(['ok'=>true]);
  }
  public function export(Request $request) {

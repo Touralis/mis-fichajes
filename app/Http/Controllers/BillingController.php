@@ -31,7 +31,7 @@ class BillingController extends Controller {
    foreach ($data['months'] as $month) {
     if ($month['month'] > now()->format('Y-m')) abort(422);
     $old=DB::table('billing_client_months')->where('client_id',$client->id)->where('month',$month['month'])->first();
-    if ($old) DB::table('billing_client_months')->where('id',$old->id)->update(['employees'=>max($old->employees,$month['employees']),'updated_at'=>now()]);
+    if ($old) DB::table('billing_client_months')->where('id',$old->id)->update(['employees'=>$month['employees'],'updated_at'=>now()]);
     else DB::table('billing_client_months')->insert(['client_id'=>$client->id,'month'=>$month['month'],'employees'=>$month['employees'],'included_employees'=>$client->included_employees,'base_cents'=>$client->base_cents,'extra_cents'=>$client->extra_cents,'created_at'=>now(),'updated_at'=>now()]);
    }
    DB::table('billing_clients')->where('id',$client->id)->update(['last_sync_at'=>now()]);
@@ -41,8 +41,8 @@ class BillingController extends Controller {
  }
  public function local(Request $r) {
   abort_unless(config('billing.client_enabled') && $r->user()->role==='admin',403);
-  $month=$r->validate(['month'=>'required|date_format:Y-m'])['month']; EmployeeUsage::recordCurrent();
-  $count=DB::table('monthly_employee_usage')->where('month',$month)->count();
+  $month=$r->validate(['month'=>'required|date_format:Y-m'])['month'];
+  $count=EmployeeUsage::countForMonth($month);
   return response()->json(['month'=>$month,'employees'=>$count,'plan'=>DB::table('billing_local_months')->where('month',$month)->first(), 'synced_at'=>DB::table('billing_local_plan')->where('id',1)->value('synced_at')]);
  }
 }

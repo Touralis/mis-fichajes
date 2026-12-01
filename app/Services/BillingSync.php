@@ -17,9 +17,7 @@ class BillingSync {
   if (!config('billing.client_enabled')) return;
   $url=rtrim(config('billing.central_url'), '/'); $token=config('billing.client_token');
   if (!str_starts_with($url,'https://') || !$token) throw new RuntimeException('Configura la URL HTTPS y el token de facturación.');
-  EmployeeUsage::recordCurrent();
-  $months=DB::table('monthly_employee_usage')->selectRaw('month, count(*) as employees')->groupBy('month')->orderBy('month')->get()->toArray();
-  if (!collect($months)->contains(fn($m) => $m->month === now()->format('Y-m'))) $months[]=(object)['month'=>now()->format('Y-m'),'employees'=>0];
+  $months=EmployeeUsage::monthsToSync();
   $response=Http::connectTimeout(2)->timeout(3)->acceptJson()->withToken($token)->post($url.'/billing-sync', ['months'=>$months]);
   $response->throw();
   $plan=$response->json('plan');
