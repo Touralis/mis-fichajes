@@ -118,6 +118,7 @@ CREATE TABLE `attendance_records` (
   `end_longitude` decimal(10,7) DEFAULT NULL,
   `end_accuracy` decimal(10,2) DEFAULT NULL,
   `origin` varchar(20) DEFAULT NULL,
+  `paused_after` tinyint(1) NOT NULL DEFAULT 0,
   `generated_by` bigint(20) unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -270,3 +271,5 @@ INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_11_26_000002_store
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_11_30_000000_add_employee_activation', 1);
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_11_30_000001_create_monthly_employee_usage', 1);
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_11_30_000002_create_billing_tables', 1);
+
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_01_000000_add_paused_after_to_attendance_records', 1);

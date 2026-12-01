@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-// use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
@@ -14,6 +13,13 @@ class ExampleTest extends TestCase
     {
         $response = $this->get('/');
 
-        $response->assertStatus(200);
+        $response->assertStatus(200)->assertSee('<title>Mis Fichajes</title>', false);
+    }
+    public function test_title_includes_the_configured_company_name(): void
+    {
+        config(['branding.company_name' => 'Trademen']);
+
+        $this->get('/')->assertSee('<title>Mis Fichajes | Trademen</title>', false);
     }
 }
+

@@ -26,7 +26,7 @@ fi
 if [[ -z "$CONFIG_PATH" ]]; then
     read -r -p 'Archivo de configuración (Enter para introducir los datos manualmente): ' CONFIG_PATH
 fi
-ICON_PATH='' PRIMARY_COLOR='' ACCENT_COLOR='' CONFIG_EXCLUDE='' APP_KEY=''
+ICON_PATH='' PRIMARY_COLOR='' ACCENT_COLOR='' CONFIG_EXCLUDE='' APP_KEY='' COMPANY_NAME=''
 BILLING_CENTRAL_ENABLED=false BILLING_CLIENT_ENABLED=false BILLING_MAREL_TOKEN_HASH='' BILLING_CENTRAL_URL='' BILLING_CLIENT_TOKEN=''
 if [[ -n "$CONFIG_PATH" ]]; then
     [[ -f "$CONFIG_PATH" && -r "$CONFIG_PATH" ]] || {
@@ -47,7 +47,7 @@ if [[ -n "$CONFIG_PATH" ]]; then
         key=${line%%=*}
         value=${line#*=}
         case "$key" in
-        DEPLOY_URL | MOBILE_APP_ID | DEPLOY_DB_HOST | DEPLOY_DB_PORT | DEPLOY_DB_DATABASE | DEPLOY_DB_USERNAME | DEPLOY_DB_PASSWORD | APP_KEY | ICON_PATH | PRIMARY_COLOR | ACCENT_COLOR | BILLING_CENTRAL_ENABLED | BILLING_CLIENT_ENABLED | BILLING_MAREL_TOKEN_HASH | BILLING_CENTRAL_URL | BILLING_CLIENT_TOKEN) ;;
+        COMPANY_NAME | DEPLOY_URL | MOBILE_APP_ID | DEPLOY_DB_HOST | DEPLOY_DB_PORT | DEPLOY_DB_DATABASE | DEPLOY_DB_USERNAME | DEPLOY_DB_PASSWORD | APP_KEY | ICON_PATH | PRIMARY_COLOR | ACCENT_COLOR | BILLING_CENTRAL_ENABLED | BILLING_CLIENT_ENABLED | BILLING_MAREL_TOKEN_HASH | BILLING_CENTRAL_URL | BILLING_CLIENT_TOKEN) ;;
         *)
             printf 'Clave de configuración desconocida: %s\n' "$key" >&2
             exit 1
@@ -66,6 +66,7 @@ if [[ -n "$CONFIG_PATH" ]]; then
     fi
     if [[ -n "$ICON_PATH" && "$ICON_PATH" != /* ]]; then ICON_PATH="$(dirname -- "$CONFIG_PATH")/$ICON_PATH"; fi
 else
+    read -r -p 'Nombre de la empresa para el título (opcional): ' COMPANY_NAME
     read -r -p 'URL completa del subdominio (ej. https://fichajes.ejemplo.com): ' DEPLOY_URL
     read -r -p 'Identificador de la app móvil (ej. com.empresa.fichajes): ' MOBILE_APP_ID
     read -r -p 'Host de la base de datos [127.0.0.1]: ' DEPLOY_DB_HOST
@@ -144,7 +145,7 @@ if [[ "$BILLING_CLIENT_ENABLED" == true ]]; then
     }
 fi
 export BILLING_CENTRAL_ENABLED BILLING_CLIENT_ENABLED BILLING_MAREL_TOKEN_HASH BILLING_CENTRAL_URL BILLING_CLIENT_TOKEN
-export APP_KEY DEPLOY_URL DEPLOY_DB_HOST DEPLOY_DB_PORT DEPLOY_DB_DATABASE DEPLOY_DB_USERNAME DEPLOY_DB_PASSWORD
+export COMPANY_NAME APP_KEY DEPLOY_URL DEPLOY_DB_HOST DEPLOY_DB_PORT DEPLOY_DB_DATABASE DEPLOY_DB_USERNAME DEPLOY_DB_PASSWORD
 if [[ -n "$ICON_PATH" ]]; then
     php -r 'if (!extension_loaded("gd")) { fwrite(STDERR, "Para generar los iconos de la app móvil es necesaria la extensión GD de PHP.\n"); exit(1); }'
 fi
@@ -218,6 +219,7 @@ foreach ($values as $key => $value) {
     else $env .= "\n".$line."\n";
 }
 if (file_put_contents($stage.'/.env', $env) === false) throw new RuntimeException('No se pudo crear el archivo .env.');
+if (file_put_contents($stage.'/bootstrap/branding-deploy.php', "<?php\nreturn ".var_export(['company_name' => getenv('COMPANY_NAME')], true).";\n") === false) throw new RuntimeException('No se pudo crear la configuración de marca.');
 $billing = [
     'central_enabled' => getenv('BILLING_CENTRAL_ENABLED') === 'true',
     'client_enabled' => getenv('BILLING_CLIENT_ENABLED') === 'true',

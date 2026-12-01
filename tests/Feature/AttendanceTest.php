@@ -38,6 +38,25 @@ class AttendanceTest extends TestCase {
   $this->postJson('/api/clock')->assertOk();
   $this->assertNotNull(AttendanceRecord::first()->ended_at);
  }
+ public function test_pause_resume_and_finish_create_separate_work_segments(): void {
+  $user=User::factory()->create();
+  $this->travelTo(now()->startOfDay()->addHours(9));
+  $this->actingAs($user)->postJson('/api/clock',['action'=>'start'])->assertOk();
+  $this->travel(3)->hours();
+  $this->postJson('/api/clock',['action'=>'pause'])->assertOk();
+  $this->getJson('/api/state')->assertJsonPath('paused',true)->assertJsonPath('activeRecord',null);
+  $this->postJson('/api/clock',['action'=>'finish'])->assertStatus(409);
+  $this->travel(1)->hours();
+  $this->postJson('/api/clock',['action'=>'resume'])->assertOk();
+  $this->getJson('/api/state')->assertJsonPath('paused',false);
+  $this->travel(2)->hours();
+  $this->postJson('/api/clock',['action'=>'finish'])->assertOk();
+  $this->getJson('/api/state')->assertJsonPath('paused',false)->assertJsonPath('activeRecord',null);
+  $records=AttendanceRecord::where('user_id',$user->id)->orderBy('started_at')->get();
+  $this->assertCount(2,$records);
+  $this->assertEquals(3*3600,$records[0]->started_at->diffInSeconds($records[0]->ended_at));
+  $this->assertEquals(2*3600,$records[1]->started_at->diffInSeconds($records[1]->ended_at));
+ }
  public function test_employee_cannot_manage_or_export_other_employees(): void {
   $user=User::factory()->create();
   $this->actingAs($user)->postJson('/api/employees',[])->assertForbidden();

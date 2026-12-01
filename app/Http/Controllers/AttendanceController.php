@@ -23,18 +23,20 @@ class AttendanceController extends Controller {
   \App\Services\BillingSync::tryOnVisit();
   $user=$request->user(); $admin=$user->role === 'admin';
   $records=AttendanceRecord::with('user:id,name,position')->when(!$admin, fn($q)=>$q->where('user_id',$user->id))->latest('started_at')->limit(100)->get();
-  return response()->json(['billingCentralEnabled'=>$admin && (bool) config('billing.central_enabled'), 'billingEnabled'=>$admin && (bool) config('billing.client_enabled'), 'allowEmployeeDeactivation'=>$admin && (bool) DB::table('company_settings')->where('id',1)->value('allow_employee_deactivation'), 'allowAttendanceGeneration'=>(bool) DB::table('company_settings')->where('id',1)->value('allow_attendance_generation'), 'allowAttendanceCorrection'=>$admin && (bool) DB::table('company_settings')->where('id',1)->value('allow_attendance_correction'), 'requireGeolocation'=>(bool) DB::table('company_settings')->where('id',1)->value('require_geolocation'), 'hasUserSignature'=>!empty($user->signature_data), 'user'=>$user->only('id','name','email','role','position','daily_hours'), 'records'=>$records, 'employees'=>$admin ? User::orderBy('name')->get(['id','name','email','role','position','daily_hours','identity_number','social_security_number','phone','is_active']) : [], 'activeRecord'=>AttendanceRecord::where('user_id',$user->id)->whereNull('ended_at')->first(), 'todayRecords'=>AttendanceRecord::where('user_id',$user->id)->where('started_at','<',now()->startOfDay()->addDay())->where(fn($q)=>$q->whereNull('ended_at')->orWhere('ended_at','>',now()->startOfDay()))->get(['id','started_at','ended_at'])]);
+  return response()->json(['billingCentralEnabled'=>$admin && (bool) config('billing.central_enabled'), 'billingEnabled'=>$admin && (bool) config('billing.client_enabled'), 'allowEmployeeDeactivation'=>$admin && (bool) DB::table('company_settings')->where('id',1)->value('allow_employee_deactivation'), 'allowAttendanceGeneration'=>(bool) DB::table('company_settings')->where('id',1)->value('allow_attendance_generation'), 'allowAttendanceCorrection'=>$admin && (bool) DB::table('company_settings')->where('id',1)->value('allow_attendance_correction'), 'requireGeolocation'=>(bool) DB::table('company_settings')->where('id',1)->value('require_geolocation'), 'hasUserSignature'=>!empty($user->signature_data), 'user'=>$user->only('id','name','email','role','position','daily_hours'), 'records'=>$records, 'employees'=>$admin ? User::orderBy('name')->get(['id','name','email','role','position','daily_hours','identity_number','social_security_number','phone','is_active']) : [], 'activeRecord'=>AttendanceRecord::where('user_id',$user->id)->whereNull('ended_at')->first(), 'paused'=>AttendanceRecord::where('user_id',$user->id)->where('paused_after',true)->exists(), 'todayRecords'=>AttendanceRecord::where('user_id',$user->id)->where('started_at','<',now()->startOfDay()->addDay())->where(fn($q)=>$q->whereNull('ended_at')->orWhere('ended_at','>',now()->startOfDay()))->get(['id','started_at','ended_at'])]);
  }
  public function clock(Request $request) {
   $required=(bool) DB::table('company_settings')->where('id',1)->value('require_geolocation');
-  $data=$request->validate(['latitude'=>[$required?'required':'nullable','numeric','between:-90,90'],'longitude'=>[$required?'required':'nullable','numeric','between:-180,180'],'accuracy'=>[$required?'required':'nullable','numeric','min:0','max:99999999']]);
+  $data=$request->validate(['action'=>'nullable|in:start,resume,pause,finish','latitude'=>[$required?'required':'nullable','numeric','between:-90,90'],'longitude'=>[$required?'required':'nullable','numeric','between:-180,180'],'accuracy'=>[$required?'required':'nullable','numeric','min:0','max:99999999']]);
   DB::transaction(function () use ($request,$required,$data) {
    User::whereKey($request->user()->id)->lockForUpdate()->first();
    $record=AttendanceRecord::where('user_id',$request->user()->id)->whereNull('ended_at')->first();
+   $action=$data['action'] ?? null;
+   if ($action && (in_array($action,['pause','finish']) !== (bool) $record)) abort(409,'El estado de la jornada ha cambiado. Actualiza la página e inténtalo de nuevo.');
    $prefix=$record ? 'end_' : 'start_';
    $location=$required ? [$prefix.'latitude'=>$data['latitude'],$prefix.'longitude'=>$data['longitude'],$prefix.'accuracy'=>$data['accuracy']] : [];
-   if ($record) $record->update(['ended_at'=>now()]+$location);
-   else AttendanceRecord::create(['user_id'=>$request->user()->id,'started_at'=>now(),'origin'=>'clock']+$location);
+   if ($record) $record->update(['ended_at'=>now(),'paused_after'=>$action === 'pause']+$location);
+   else { AttendanceRecord::where('user_id',$request->user()->id)->where('paused_after',true)->update(['paused_after'=>false]); AttendanceRecord::create(['user_id'=>$request->user()->id,'started_at'=>now(),'origin'=>'clock']+$location); }
   });
   return response()->json(['ok'=>true]);
  }
